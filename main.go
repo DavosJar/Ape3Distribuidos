@@ -440,18 +440,28 @@ func handleRun(w http.ResponseWriter, r *http.Request) {
 	case "VentaAtomica":
 		fmt.Println("============= VENTA ATOMICA =============")
 		algoritmos.VentaAtomica()
+		fmt.Println("============= VENTA ATOMICA SECUENCIAL =============")
+		algoritmos.VentaAtomicaSecuencial()
 	case "ControlGimnasio":
 		fmt.Println("============= CONTROL GIMNASIO =============")
 		algoritmos.ControlGimnasio()
+		fmt.Println("============= CONTROL GIMNASIO SECUENCIAL =============")
+		algoritmos.ControlGimnasioSecuencial()
 	case "Panaderia":
 		fmt.Println("============= PANADERIA =============")
 		algoritmos.Panaderia()
+		fmt.Println("============= PANADERIA SECUENCIAL =============")
+		algoritmos.PanaderiaSecuencial()
 	case "TablonNotas":
 		fmt.Println("============= TABLON DE NOTAS =============")
 		algoritmos.TablonNotas()
+		fmt.Println("============= TABLON DE NOTAS SECUENCIAL =============")
+		algoritmos.TablonNotasSecuencial()
 	case "BarreraSincronizacion":
 		fmt.Println("============= BARRERA DE SINCRONIZACION =============")
 		algoritmos.BarreraSincronizacion()
+		fmt.Println("============= BARRERA DE SINCRONIZACION SECUENCIAL =============")
+		algoritmos.BarreraSincronizacionSecuencial()
 	default:
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)

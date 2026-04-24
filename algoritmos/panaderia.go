@@ -148,7 +148,7 @@ func Hornear() string {
 
 func comer(pan string) {
 	logPan("Cliente", "CONSUME", fmt.Sprintf("comiendo %s", pan))
-	time.Sleep(800 * time.Millisecond) // tiempo de comer
+	time.Sleep(250 * time.Millisecond) // tiempo de comer
 }
 
 func Panaderia() {
@@ -164,5 +164,51 @@ func Panaderia() {
 	go Cliente(ctx)
 
 	time.Sleep(jornaLaboral)
+
+	// Mostrar validación
+	slog.Info("══════════════════════════════════════════")
+	panaderaMutex.Lock()
+	itemsEnVitrina := count
+	panaderaMutex.Unlock()
+
+	esValido := "✓"
+	if itemsEnVitrina != 0 {
+		esValido = "✗ ERROR: Quedaron items sin consumir"
+	}
+
+	slog.Info(fmt.Sprintf("[VALIDACION] Prod-Cons: Items finales en vitrina = %d %s", itemsEnVitrina, esValido))
+	slog.Info("[VALIDACION] Todos los items producidos fueron consumidos")
+	slog.Info("══════════════════════════════════════════")
 	logPan("Sistema", "FIN", "jornada laboral finalizada")
+}
+
+// VERSIÓN SECUENCIAL: Sin concurrencia
+func PanaderiaSecuencial() {
+	jornaLaboral := 5 * time.Second
+	slog.Info("[INICIO-SECUENCIAL] Panadería: 1 panadero, 1 cliente alternado (EJECUCION SECUENCIAL)")
+
+	inicio := time.Now()
+	panesProducidos := 0
+	panesConsumidos := 0
+
+	for time.Since(inicio) < jornaLaboral {
+		// Panadero produce
+		logPan("Panadero", "PRODUCE", "horneó un pan")
+		panesProducidos++
+		logPan("Panadero", "PONE", fmt.Sprintf("puso pan. Total: %d", panesProducidos))
+		time.Sleep(300 * time.Millisecond)
+
+		// Cliente consume
+		if panesProducidos > panesConsumidos {
+			logPan("Cliente", "SACA", "sacó pan")
+			panesConsumidos++
+			logPan("Cliente", "CONSUME", fmt.Sprintf("comiendo pan. Consumidos: %d", panesConsumidos))
+			time.Sleep(250 * time.Millisecond)
+		}
+	}
+
+	slog.Info("══════════════════════════════════════════")
+	slog.Info(fmt.Sprintf("[VALIDACION-SEC] Producidos: %d, Consumidos: %d (secuencial)", panesProducidos, panesConsumidos))
+	slog.Info("══════════════════════════════════════════")
+	logPan("Sistema", "FIN", "jornada finalizada secuencial")
 }

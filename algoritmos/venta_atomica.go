@@ -36,21 +36,83 @@ func EjecutarVenta(tarea int, boletos_vendidos *int, mutex *sync.Mutex, m_ventas
 
 // ALGORITMO VentaAtómica
 func VentaAtomica() {
-	ventaInicio = time.Now()
-	var boletos_vendidos int = 0
-	var mutex sync.Mutex // Definir objeto Mutex (cerrojo)
 	const N_TAREAS = 5
 	const M_VENTAS = 1000000
-	var wg sync.WaitGroup
+	const ESPERADO = N_TAREAS * M_VENTAS
+	const REPETICIONES = 10
 
-	slog.Info("[INICIO] Venta atómica: 5 tareas")
+	var resultados []int
+	var correctos int = 0
 
-	// INICIAR_TAREA
-	for j := 1; j <= N_TAREAS; j++ {
-		wg.Add(1)
-		go EjecutarVenta(j, &boletos_vendidos, &mutex, M_VENTAS, &wg)
+	slog.Info(fmt.Sprintf("[INICIO] Venta atómica: %d ejecuciones de %d tareas x %d ventas = %d esperado",
+		REPETICIONES, N_TAREAS, M_VENTAS, ESPERADO))
+
+	// Ejecutar 10 veces
+	for ejecucion := 1; ejecucion <= REPETICIONES; ejecucion++ {
+
+		ventaInicio = time.Now()
+		var boletos_vendidos int = 0
+		var mutex sync.Mutex
+		var wg sync.WaitGroup
+
+		// INICIAR_TAREA
+		for j := 1; j <= N_TAREAS; j++ {
+			wg.Add(1)
+			go EjecutarVenta(j, &boletos_vendidos, &mutex, M_VENTAS, &wg)
+		}
+
+		wg.Wait()
+
+		resultados = append(resultados, boletos_vendidos)
+
+		esValido := "OK"
+		if boletos_vendidos != ESPERADO {
+			esValido = "X"
+		} else {
+			correctos++
+		}
+		//imprimir tiempo de ejecución y validación
+		timeNow := time.Now()
+		slog.Info(fmt.Sprintf("[EJECUCION %d] Total vendido: %d, Tiempo: %s, Validación: %s",
+			ejecucion, boletos_vendidos, timeNow.Sub(ventaInicio), esValido))
 	}
 
-	wg.Wait()
-	slog.Info(fmt.Sprintf("[FIN] Total vendido: %d entradas", N_TAREAS*M_VENTAS))
+	// Mostrar resumen
+	slog.Info("══════════════════════════════════════════")
+	slog.Info(fmt.Sprintf("[VALIDACION] MutexCounter: %d/%d ejecuciones correctas", correctos, REPETICIONES))
+	slog.Info(fmt.Sprintf("[VALIDACION] Valor esperado: %d", ESPERADO))
+	for i, resultado := range resultados {
+		status := "CORRECTO"
+		if resultado != ESPERADO {
+			status = "ERROR"
+		}
+		slog.Info(fmt.Sprintf("  Ejecucion %d: %d [%s]", i+1, resultado, status))
+	}
+	slog.Info("══════════════════════════════════════════")
+}
+
+// VERSIÓN SECUENCIAL: Sin concurrencia
+func VentaAtomicaSecuencial() {
+	const M_VENTAS = 5000000
+	const ESPERADO = M_VENTAS
+
+	slog.Info("[INICIO-SECUENCIAL] Venta atómica: 1 tarea x 5,000,000 ventas (EJECUCION SECUENCIAL)")
+
+	ventaInicio = time.Now()
+	var boletos_vendidos int = 0
+
+	for i := 1; i <= M_VENTAS; i++ {
+		boletos_vendidos++
+	}
+
+	tiempoTotal := time.Since(ventaInicio)
+	esValido := "✓"
+	if boletos_vendidos != ESPERADO {
+		esValido = "✗"
+	}
+
+	slog.Info(fmt.Sprintf("[SECUENCIAL] Total vendido: %d", boletos_vendidos))
+	slog.Info(fmt.Sprintf("[SECUENCIAL] Tiempo total: %s", tiempoTotal))
+	slog.Info(fmt.Sprintf("[SECUENCIAL] Validación: %s", esValido))
+	slog.Info("══════════════════════════════════════════")
 }

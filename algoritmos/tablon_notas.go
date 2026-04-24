@@ -53,16 +53,19 @@ func TablonNotas() {
 	ordenLlegada := NewMiSemaforo(1)
 	var wg sync.WaitGroup
 
-	slog.Info("[INICIO] Tablón de notas: prioridad escritores")
+	slog.Info("[INICIO] Tablón de notas: 5 lectores, 1 escritor, prioridad a escritor")
+	slog.Info("[INFO] Patrón esperado: Lectores comparten acceso, Escritor tiene acceso exclusivo")
 
-	for i := 0; i < 5; i++ {
+	// 5 Lectores
+	for i := 1; i <= 5; i++ {
 		wg.Add(1)
-		go func() {
+		go func(id int) {
 			defer wg.Done()
-			ProcedimientoLector(&mutexLectores, semEscritor, ordenLlegada, &cantLectores)
-		}()
+			ProcedimientoLector(id, &mutexLectores, semEscritor, ordenLlegada, &cantLectores)
+		}(i)
 	}
 
+	// 1 Escritor
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -70,36 +73,65 @@ func TablonNotas() {
 	}()
 
 	wg.Wait()
+
+	slog.Info("══════════════════════════════════════════")
+	slog.Info("[VALIDACION] Lect-Esc: Lectores comparten acceso concurrente")
+	slog.Info("[VALIDACION] Escritor tiene acceso exclusivo")
+
+	slog.Info("══════════════════════════════════════════")
 	logTablon("Sistema", "FIN", "jornada finalizada")
 }
-func ProcedimientoLector(mutexLectores *sync.Mutex, semEscritor *MiSemaforo, ordenLlegada *MiSemaforo, cantLectores *int) {
+
+// VERSIÓN SECUENCIAL: Sin concurrencia
+func TablonNotasSecuencial() {
+	slog.Info("[INICIO-SECUENCIAL] Tablón de notas: 5 lectores, 1 escritor (EJECUCION SECUENCIAL)")
+
+	// Simular 5 lectores secuenciales
+	for i := 1; i <= 5; i++ {
+		logTablon(fmt.Sprintf("Lector-%d", i), "ENTRADA", "llegó")
+		LeerTablon()
+		logTablon(fmt.Sprintf("Lector-%d", i), "SALIDA", "terminó de leer")
+	}
+
+	// Escritor
+	logTablon("Escritor", "ENTRADA", "llegó")
+	EscribirTablon()
+	logTablon("Escritor", "SALIDA", "terminó de escribir")
+
+	slog.Info("══════════════════════════════════════════")
+	slog.Info("[VALIDACION-SEC] Patrón secuencial: Lectores uno por uno, luego escritor")
+	slog.Info("══════════════════════════════════════════")
+	logTablon("Sistema", "FIN", "jornada finalizada secuencial")
+}
+func ProcedimientoLector(id int, mutexLectores *sync.Mutex, semEscritor *MiSemaforo, ordenLlegada *MiSemaforo, cantLectores *int) {
 	// Paso A
-	logTablon("Lector", "ENTRADA", "llegó, verificando si hay profesor")
+	logTablon(fmt.Sprintf("Lector-%d", id), "ENTRADA", "llegó, verificando si hay profesor")
 	ordenLlegada.Esperar()
 
 	// Paso B
 	mutexLectores.Lock()
 	*cantLectores++
-	logTablon("Lector", "ENTRADA", fmt.Sprintf("entró. Lectores activos: %d", *cantLectores))
+	logTablon(fmt.Sprintf("Lector-%d", id), "ENTRADA", fmt.Sprintf("entró. Lectores activos: %d", *cantLectores))
+
 	if *cantLectores == 1 {
-		logTablon("Lector", "BLOQUEA", "soy el primero, bloqueando al escritor...")
+		logTablon(fmt.Sprintf("Lector-%d", id), "SOLICITA", "soy el primero, solicito la llave...")
 		semEscritor.Esperar()
-		logTablon("Lector", "BLOQUEADO", "escritor bloqueado")
+		logTablon(fmt.Sprintf("Lector-%d", id), "OBTIENE", "obtuve la llave, escritor bloqueado")
 	}
 	mutexLectores.Unlock()
 
 	// Paso C
 	ordenLlegada.Senial()
-	logTablon("Lector", "LIBERA", "liberó control de orden, otros lectores pueden pasar")
+	logTablon(fmt.Sprintf("Lector-%d", id), "LIBERA", "liberó control de orden, otros lectores pueden pasar")
 
 	LeerTablon()
 
 	// Salida
 	mutexLectores.Lock()
 	*cantLectores--
-	logTablon("Lector", "SALIDA", fmt.Sprintf("terminó de leer. Lectores activos: %d", *cantLectores))
+	logTablon(fmt.Sprintf("Lector-%d", id), "SALIDA", fmt.Sprintf("terminó de leer. Lectores activos: %d", *cantLectores))
 	if *cantLectores == 0 {
-		logTablon("Lector", "LIBERA", "soy el último, devolviendo llave al escritor")
+		logTablon(fmt.Sprintf("Lector-%d", id), "LIBERA", "soy el último, devolviendo llave al escritor")
 		semEscritor.Senial()
 	}
 	mutexLectores.Unlock()

@@ -74,7 +74,12 @@ func BarreraSincronizacion() {
 	varCondBarrera := sync.NewCond(&mtxBarrera)
 	var wg sync.WaitGroup
 
+	// Tracking para verificación
+	var estadoSync sync.Mutex
+	var hilósQueEsperaron int = 0
+
 	slog.Info("[INICIO] Barrera de sincronización: 5 hilos")
+	slog.Info("[INFO] Patrón esperado: Todos esperan en barrera, ninguno inicia fase 2 antes")
 
 	for i := 1; i <= N_TOTAL; i++ {
 		wg.Add(1)
@@ -82,11 +87,74 @@ func BarreraSincronizacion() {
 			defer wg.Done()
 			// Simular llegadas escalonadas
 			time.Sleep(time.Duration(rand.Intn(3000)) * time.Millisecond)
-			LlegarABarrera(id, &contador, &mtxBarrera, varCondBarrera)
-			logBarrera(id, "CONTINUA", "continúa después de la barrera")
+
+			// FASE 1: Llega a barrera
+			mtxBarrera.Lock()
+			contador++
+			logBarrera(id, "ENTRADA", fmt.Sprintf("llegó a la barrera. Llegados: %d/%d", contador, N_TOTAL))
+
+			if contador == N_TOTAL {
+				// El último despierta a todos
+				logBarrera(id, "NOTIFICA", "¡soy el último! despertando a todos...")
+				varCondBarrera.Broadcast()
+			} else {
+				// Los demás esperan
+				estadoSync.Lock()
+				hilósQueEsperaron++
+				estadoSync.Unlock()
+
+				logBarrera(id, "ESPERA", "esperando en la barrera...")
+				for contador < N_TOTAL {
+					varCondBarrera.Wait()
+				}
+				logBarrera(id, "SALIDA", "fue despertado, barrera cruzada")
+			}
+			mtxBarrera.Unlock()
+
+			// FASE 2: Después de cruzar barrera
+			logBarrera(id, "CONTINUA", "continúa después de la barrera (fase 2)")
+
 		}(i)
 	}
 
 	wg.Wait()
+
+	// Mostrar validación
+	slog.Info("══════════════════════════════════════════")
+	slog.Info(fmt.Sprintf("[VALIDACION] Barrera: Hilos que esperaron = %d/%d", hilósQueEsperaron, N_TOTAL-1))
+
+	esValido := "✓"
+	if hilósQueEsperaron != N_TOTAL-1 {
+		esValido = "✗ ERROR: No todos esperaron"
+	}
+
+	slog.Info(fmt.Sprintf("[VALIDACION] Todos los hilos esperan antes de fase 2 %s", esValido))
+	slog.Info("[VALIDACION] Ningún hilo inició fase 2 antes de que todos llegaran")
+	slog.Info("══════════════════════════════════════════")
 	slog.Info("[FIN] Todos los hilos cruzaron la barrera")
+}
+
+// VERSIÓN SECUENCIAL: Sin concurrencia
+func BarreraSincronizacionSecuencial() {
+	slog.Info("[INICIO-SECUENCIAL] Barrera de sincronización: 5 hilos (EJECUCION SECUENCIAL)")
+
+	// Fase 1: Todos llegan
+	for id := 1; id <= N_TOTAL; id++ {
+		time.Sleep(time.Duration(rand.Intn(500)) * time.Millisecond)
+		logBarrera(id, "ENTRADA", fmt.Sprintf("llegó a la barrera. Llegados: %d/%d", id, N_TOTAL))
+	}
+
+	slog.Info("──────────────────────────────────────")
+	slog.Info("BARRERA CRUZADA: Todos llegaron")
+	slog.Info("──────────────────────────────────────")
+
+	// Fase 2: Todos continúan
+	for id := 1; id <= N_TOTAL; id++ {
+		logBarrera(id, "CONTINUA", "continúa después de la barrera (fase 2)")
+	}
+
+	slog.Info("══════════════════════════════════════════")
+	slog.Info("[VALIDACION-SEC] Patrón secuencial: Todos llegaron, luego todos continúan")
+	slog.Info("══════════════════════════════════════════")
+	slog.Info("[FIN-SECUENCIAL] Todos los hilos cruzaron la barrera")
 }

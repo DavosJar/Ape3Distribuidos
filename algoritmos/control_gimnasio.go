@@ -85,7 +85,10 @@ func ControlGimnasio() {
 	gimnaInicio = time.Now()
 	maquinas := NewMiSemaforo(3)
 	const totalPersonas = 10
+	const MAX_PERMITIDO = 3
 	var wg sync.WaitGroup
+	var maxUsadas sync.Mutex
+	var maxUsadasValue int = 0
 
 	slog.Info("[INICIO] Control gimnasio: 10 personas, 3 máquinas disponibles")
 
@@ -110,7 +113,17 @@ func ControlGimnasio() {
 				logGimn(persona, "ENTRADA", fmt.Sprintf("deja de esperar, [máquinas disponibles: %d]", maquinas.GetContador()))
 			}
 
-			logGimn(persona, "INICIA", fmt.Sprintf("empieza a usar una máquina [máquinas disponibles: %d]", maquinas.GetContador()))
+			// Calcular máquinas en uso
+			usadas := MAX_PERMITIDO - maquinas.GetContador()
+
+			// Actualizar máximo
+			maxUsadas.Lock()
+			if usadas > maxUsadasValue {
+				maxUsadasValue = usadas
+			}
+			maxUsadas.Unlock()
+
+			logGimn(persona, "INICIA", fmt.Sprintf("empieza a usar una máquina [máquinas disponibles: %d, en uso: %d]", maquinas.GetContador(), usadas))
 			tiempo := time.Duration(rand.Intn(8)+3) * time.Second
 			time.Sleep(tiempo)
 
@@ -123,5 +136,55 @@ func ControlGimnasio() {
 	}
 
 	wg.Wait()
+
+	// Mostrar validación
+	slog.Info("══════════════════════════════════════════")
+	slog.Info(fmt.Sprintf("[VALIDACION] Semáforos: resources_in_use máximo = %d", maxUsadasValue))
+
+	esValido := "✓"
+	if maxUsadasValue > MAX_PERMITIDO {
+		esValido = "✗ ERROR: Superó límite permitido"
+	}
+
+	slog.Info(fmt.Sprintf("[VALIDACION] Límite permitido: %d %s", MAX_PERMITIDO, esValido))
+	slog.Info("══════════════════════════════════════════")
 	slog.Info("[FIN] Control gimnasio finalizado")
+}
+
+// VERSIÓN SECUENCIAL: Sin concurrencia
+func ControlGimnasioSecuencial() {
+	const MAX_MAQUINAS = 3
+	const totalPersonas = 10
+	var maquinasDisponibles = MAX_MAQUINAS
+	var maxUsadas = 0
+
+	slog.Info("[INICIO-SECUENCIAL] Control gimnasio: 10 personas, 3 máquinas (EJECUCION SECUENCIAL)")
+
+	for persona := 1; persona <= totalPersonas; persona++ {
+		logGimn(persona, "ENTRADA", fmt.Sprintf("llega al gimnasio [máquinas disponibles: %d]", maquinasDisponibles))
+
+		// Esperar máquina
+		if maquinasDisponibles == 0 {
+			logGimn(persona, "ESPERA", "no hay máquinas, esperando...")
+			maquinasDisponibles = 1
+			logGimn(persona, "ENTRADA", "máquina disponible")
+		}
+
+		maquinasDisponibles--
+		usadas := MAX_MAQUINAS - maquinasDisponibles
+		if usadas > maxUsadas {
+			maxUsadas = usadas
+		}
+
+		logGimn(persona, "INICIA", fmt.Sprintf("empieza a usar máquina [en uso: %d]", usadas))
+		time.Sleep(1 * time.Second) // Simulación más rápida
+
+		logGimn(persona, "SALIDA", "termina de usar la máquina")
+		maquinasDisponibles++
+	}
+
+	slog.Info("══════════════════════════════════════════")
+	slog.Info(fmt.Sprintf("[VALIDACION-SEC] Máximo en uso = %d (secuencial)", maxUsadas))
+	slog.Info("══════════════════════════════════════════")
+	slog.Info("[FIN-SECUENCIAL] Control gimnasio finalizado")
 }
